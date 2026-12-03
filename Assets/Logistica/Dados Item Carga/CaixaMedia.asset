@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8bb42cc7c81bb3d4e8eb1c6d2c52ec2c, type: 3}
+  m_Name: CaixaMedia
+  m_EditorClassIdentifier: Assembly-CSharp::DadosItemCarga
+  idItem: caixa_media
+  nomeExibicao: Caixa Media
+  spriteTopView: {fileID: 3121681365360102033, guid: f30f0b3f5d1b4a8428f4f7cdd4df03a2, type: 3}
+  spriteEmPe: {fileID: 0}
+  podeFicarEmPe: 0
+  larguraEmPe: 1
+  alturaEmPe: 1
+  pesoUnitario: 4.5
+  escalaMoto:
+    largura: 4
+    altura: 2
+    maxEmpilhamento: 1
+  escalaCarro:
+    largura: 2
+    altura: 1
+    maxEmpilhamento: 1
+  escalaCaminhao:
+    largura: 1
+    altura: 1
+    maxEmpilhamento: 4
