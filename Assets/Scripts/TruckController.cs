@@ -38,9 +38,15 @@ public class TruckController : MonoBehaviour
     [Tooltip("Velocidade de resposta da direção.")]
     public float steerSensibility = 10f;
 
-    [Header("Estabilidade")]
-    [Tooltip("Deslocamento do Centro de Massa para evitar tombamento.")]
-    public Vector3 centerOfMass = new Vector3(0f, -0.35f, 0.35f);
+    [Header("Estabilidade e Gravidade")]
+    [Tooltip("Centro de massa baixo e levemente recuado para não mergulhar a cabine.")]
+    public Vector3 centerOfMass = new Vector3(0f, -0.85f, -0.2f);
+    [Tooltip("Força que evita derrapagem lateral.")]
+    public float aderenciaLateral = 6.5f;
+    [Tooltip("Pressão extra em velocidade.")]
+    public float downforce = 35f;
+    [Tooltip("Gravidade adicional constante (m/s²) para manter as rodas coladas no chão e subir calçadas.")]
+    public float gravidadeExtra = 12f;
 
     [Header("Rodas")]
     public Wheel[] wheels;
@@ -132,6 +138,23 @@ public class TruckController : MonoBehaviour
 
         ApplySteering();
         ApplyDriveAndBrake();
+        ApplyStabilityAndGrip();
+    }
+
+    private void ApplyStabilityAndGrip()
+    {
+        // 1. Gravidade extra constante (ajuda a assentar a suspensão e dar tração na calçada)
+        rb.AddForce(Vector3.down * gravidadeExtra, ForceMode.Acceleration);
+
+        // 2. Downforce aerodinâmico em velocidade
+        rb.AddForce(-transform.up * (downforce * rb.linearVelocity.magnitude), ForceMode.Force);
+
+        // 3. Controle de derrapagem lateral
+        if (!isHandbrakePressed)
+        {
+            Vector3 lateralVelocity = Vector3.Dot(rb.linearVelocity, transform.right) * transform.right;
+            rb.AddForce(-lateralVelocity * aderenciaLateral, ForceMode.Acceleration);
+        }
     }
 
     private bool IsTrailerAttached()
@@ -186,7 +209,8 @@ public class TruckController : MonoBehaviour
 
             float speedRatio = Mathf.Clamp01(currentSpeedKmH / 20f);
             float gradualDecel = pneumaticDecelMax * currentBrakePressure * Mathf.Lerp(0.35f, 1f, speedRatio);
-            
+            rb.AddForce(-rb.linearVelocity.normalized * gradualDecel, ForceMode.Acceleration);
+
         }
         else
         {
