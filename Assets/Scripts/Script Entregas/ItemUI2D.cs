@@ -15,7 +15,8 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
     private RectTransform rectTransform;
     private CanvasGroup canvasGroup;
 
-    private float tamanhoCelula;
+    private float tamanhoCelulaVeiculo;
+    private float tamanhoCelulaEspera;
     private bool arrastando = false;
     private bool separandoUmaUnidade = false;
     private bool estaNaAreaEspera = false;
@@ -25,20 +26,23 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
     private void Awake()
     {
         rectTransform = GetComponent<RectTransform>();
-        canvasGroup = gameObject.AddComponent<CanvasGroup>();
+        canvasGroup = GetComponent<CanvasGroup>();
+        if (canvasGroup == null)
+            canvasGroup = gameObject.AddComponent<CanvasGroup>();
     }
 
-    public void Configurar(ItemArmazenado2D item, InventarioVeiculo2D inv, InventarioUIController controller, float celulaPx, bool naEspera = false)
+    public void Configurar(ItemArmazenado2D item, InventarioVeiculo2D inv, InventarioUIController controller, float celulaVeiculoPx, float celulaEsperaPx, bool naEspera = false)
     {
         dadosArmazenados = item;
         inventario = inv;
         uiController = controller;
-        tamanhoCelula = celulaPx;
+        tamanhoCelulaVeiculo = celulaVeiculoPx;
+        tamanhoCelulaEspera = celulaEsperaPx;
         estadoTemporario = item.estadoOrientacao;
         estaNaAreaEspera = naEspera;
 
         AtualizarTextoQuantidade(item.quantidadeAtual);
-        AtualizarDimensaoVisual(estadoTemporario);
+        AtualizarDimensaoVisual(estadoTemporario, estaNaAreaEspera);
 
         if (estaNaAreaEspera)
             rectTransform.anchoredPosition = new Vector2(item.gridX, item.gridY);
@@ -61,11 +65,10 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         {
             int totalEstados = dadosArmazenados.dados.ObterTotalEstados();
             estadoTemporario = (estadoTemporario + 1) % totalEstados;
-            AtualizarDimensaoVisual(estadoTemporario);
+            AtualizarDimensaoVisual(estadoTemporario, estaNaAreaEspera);
         }
     }
 
-    // Duplo clique com o BOTÃO ESQUERDO em um stack (x2, x3...) separa 1 unidade automaticamente
     public void OnPointerClick(PointerEventData eventData)
     {
         if (arrastando || estaNaAreaEspera) return;
@@ -81,11 +84,15 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         }
     }
 
-    private void AtualizarDimensaoVisual(int estado)
+    private void AtualizarDimensaoVisual(int estado, bool modoEspera)
     {
-        Vector2Int dim = dadosArmazenados.dados.ObterDimensoesNoGrid(inventario.tipoVeiculo, estado);
-        float larguraPx = dim.x * tamanhoCelula;
-        float alturaPx = dim.y * tamanhoCelula;
+        float celula = modoEspera ? tamanhoCelulaEspera : tamanhoCelulaVeiculo;
+        Vector2Int dim = modoEspera
+            ? dadosArmazenados.dados.ObterDimensoesNoGrid(TipoVeiculo.Caminhao, estado)
+            : dadosArmazenados.dados.ObterDimensoesNoGrid(inventario.tipoVeiculo, estado);
+
+        float larguraPx = dim.x * celula;
+        float alturaPx = dim.y * celula;
 
         rectTransform.anchorMin = new Vector2(0, 1);
         rectTransform.anchorMax = new Vector2(0, 1);
@@ -125,17 +132,20 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
 
     private void PosicionarNaCelula(int gridX, int gridY)
     {
-        rectTransform.anchoredPosition = new Vector2(gridX * tamanhoCelula, -gridY * tamanhoCelula);
+        rectTransform.anchoredPosition = new Vector2(gridX * tamanhoCelulaVeiculo, -gridY * tamanhoCelulaVeiculo);
     }
 
     public void OnBeginDrag(PointerEventData eventData)
     {
-        // Só permite arrastar com o botão esquerdo do mouse
         if (eventData.button != PointerEventData.InputButton.Left) return;
 
         arrastando = true;
         posicaoOriginal = rectTransform.anchoredPosition;
         estadoTemporario = dadosArmazenados.estadoOrientacao;
+
+        // Sobe para o PanelPopUp durante o arrasto para não ficar cortado por máscaras/containers
+        if (uiController.rectPanelPopUp != null)
+            transform.SetParent(uiController.rectPanelPopUp, true);
 
         bool shiftOuCtrl = Keyboard.current != null &&
                            (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.leftCtrlKey.isPressed);
@@ -170,7 +180,7 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         bool dentroDoPopUp = uiController.rectPanelPopUp != null &&
                              RectTransformUtility.RectangleContainsScreenPoint(uiController.rectPanelPopUp, eventData.position, eventData.pressEventCamera);
 
-        // CASO A: Soltou FORA do menu PopUp -> Volta para o mundo 3D imediatamente
+        // CASO A: Soltou FORA do menu PopUp -> Volta para o mundo 3D
         if (!dentroDoPopUp)
         {
             Vector3 posSaida = uiController.pontoDescarregarNoChao != null ? uiController.pontoDescarregarNoChao.position : inventario.transform.position;
@@ -191,9 +201,19 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
             return;
         }
 
-        // CASO B: Soltou na ÁREA DE ESPERA -> Tira do caminhão mas mantém em 2D no menu
+        // CASO B: Soltou na ÁREA DE ESPERA
         if (soltouNaEspera)
         {
+            Vector2 posLocalEspera = Vector2.zero;
+            if (uiController.areaEsperaRect != null &&
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(uiController.areaEsperaRect, eventData.position, eventData.pressEventCamera, out Vector2 pontoLocal))
+            {
+                posLocalEspera = new Vector2(
+                    pontoLocal.x + (uiController.areaEsperaRect.rect.width * uiController.areaEsperaRect.pivot.x) - (tamanhoCelulaEspera * 0.5f),
+                    pontoLocal.y - (uiController.areaEsperaRect.rect.height * (1f - uiController.areaEsperaRect.pivot.y)) + (tamanhoCelulaEspera * 0.5f)
+                );
+            }
+
             if (separandoUmaUnidade && dadosArmazenados.quantidadeAtual > 1)
             {
                 int ultimo = dadosArmazenados.caixas3DOrigem.Count - 1;
@@ -204,8 +224,8 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
                 ItemArmazenado2D itemSeparado = new ItemArmazenado2D
                 {
                     dados = dadosArmazenados.dados,
-                    gridX = Mathf.RoundToInt(rectTransform.anchoredPosition.x),
-                    gridY = Mathf.RoundToInt(rectTransform.anchoredPosition.y),
+                    gridX = Mathf.RoundToInt(posLocalEspera.x),
+                    gridY = Mathf.RoundToInt(posLocalEspera.y),
                     estadoOrientacao = estadoTemporario,
                     quantidadeAtual = 1
                 };
@@ -220,8 +240,8 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
                     uiController.itensEmEspera.Add(dadosArmazenados);
                 }
                 dadosArmazenados.estadoOrientacao = estadoTemporario;
-                dadosArmazenados.gridX = Mathf.RoundToInt(rectTransform.anchoredPosition.x);
-                dadosArmazenados.gridY = Mathf.RoundToInt(rectTransform.anchoredPosition.y);
+                dadosArmazenados.gridX = Mathf.RoundToInt(posLocalEspera.x);
+                dadosArmazenados.gridY = Mathf.RoundToInt(posLocalEspera.y);
             }
 
             separandoUmaUnidade = false;
@@ -229,11 +249,12 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
             return;
         }
 
-        // CASO C: Soltou DENTRO DO GRID DO CAMINHÃO
+        // CASO C: Soltou DENTRO DO GRID DO VEÍCULO
         if (soltouNoGrid)
         {
-            int destinoX = Mathf.RoundToInt(rectTransform.anchoredPosition.x / tamanhoCelula);
-            int destinoY = Mathf.RoundToInt(-rectTransform.anchoredPosition.y / tamanhoCelula);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(uiController.containerGrid, eventData.position, eventData.pressEventCamera, out Vector2 pontoNoGrid);
+            int destinoX = Mathf.RoundToInt(pontoNoGrid.x / tamanhoCelulaVeiculo);
+            int destinoY = Mathf.RoundToInt(-pontoNoGrid.y / tamanhoCelulaVeiculo);
 
             if (estaNaAreaEspera)
             {
@@ -263,17 +284,14 @@ public class ItemUI2D : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
                 else if (inventario.PodePosicionar(dadosArmazenados.dados, destinoX, destinoY, estadoTemporario, dadosArmazenados))
                 {
                     inventario.MoverItemNaGrade(dadosArmazenados, destinoX, destinoY, estadoTemporario);
-                    PosicionarNaCelula(destinoX, destinoY);
+                    uiController.RedesenharTodosOsItens();
                     return;
                 }
             }
         }
 
-        // CASO D: Soltou em área inválida -> Volta para onde estava
+        // CASO D: Soltou em área inválida -> Redesenha na posição original
         separandoUmaUnidade = false;
-        AtualizarTextoQuantidade(dadosArmazenados.quantidadeAtual);
-        estadoTemporario = dadosArmazenados.estadoOrientacao;
-        AtualizarDimensaoVisual(estadoTemporario);
-        rectTransform.anchoredPosition = posicaoOriginal;
+        uiController.RedesenharTodosOsItens();
     }
 }

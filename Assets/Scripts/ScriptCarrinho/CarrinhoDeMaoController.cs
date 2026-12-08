@@ -447,17 +447,43 @@ public class CarrinhoDeMaoController : MonoBehaviour
         }
     }
 
+    private InventarioVeiculo2D EncontrarVeiculoProximo(float raioBusca = 4.0f)
+    {
+        InventarioVeiculo2D maisProximo = null;
+        float menorDist = float.MaxValue;
+
+        Collider[] colisoresProximos = Physics.OverlapSphere(transform.position, raioBusca, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
+        foreach (var col in colisoresProximos)
+        {
+            InventarioVeiculo2D inv = col.GetComponentInParent<InventarioVeiculo2D>();
+            if (inv == null) continue;
+
+            // Usa o ponto mais próximo do colisor (funciona tanto no trigger da traseira quanto no corpo do carro/caminhão)
+            Vector3 pontoMaisPerto = col.ClosestPoint(transform.position);
+            float dist = Vector3.Distance(transform.position, pontoMaisPerto);
+            if (dist < menorDist)
+            {
+                menorDist = dist;
+                maisProximo = inv;
+            }
+        }
+
+        return maisProximo;
+    }
+
     private bool TentarDescarregar()
     {
         if (!controlandoCarrinho) return false;
 
+        InventarioVeiculo2D veiculoProximo = EncontrarVeiculoProximo(4.0f);
+
         if (caixasAlocadas.Count == 0)
         {
-            // Se o carrinho está vazio e encostado no caminhão, aperta F guarda o próprio carrinho!
+            // Se o carrinho está vazio e encostado em algum veículo, aperta F guarda o próprio carrinho!
             CarrinhoItemVeiculo itemCarrinho = GetComponent<CarrinhoItemVeiculo>();
-            if (itemCarrinho != null && itemCarrinho.EstaPertoDoCaminhao())
+            if (itemCarrinho != null && itemCarrinho.EstaPertoDeVeiculo(veiculoProximo))
             {
-                if (itemCarrinho.TentarGuardarNoCaminhao())
+                if (itemCarrinho.TentarGuardarNoVeiculo(veiculoProximo))
                     return true;
             }
 
@@ -465,43 +491,28 @@ public class CarrinhoDeMaoController : MonoBehaviour
             return false;
         }
 
-        // ... restante do seu TentarDescarregar() continua igual ...
-        // 1. Verifica se o carrinho está encostado na Zona de Descarga ou no Veículo 2D
-        if (inventarioVeiculoAlvo != null)
+        // 1. Se houver qualquer veículo próximo (Caminhão ou Carro), transfere as caixas para ele
+        if (veiculoProximo != null)
         {
-            bool pertoDoVeiculo = false;
-            Collider[] colisoresProximos = Physics.OverlapSphere(transform.position, 3.5f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-            foreach (var col in colisoresProximos)
+            int guardadas = 0;
+            List<CaixaAlocada> sobraram = new List<CaixaAlocada>();
+
+            foreach (var alocada in caixasAlocadas)
             {
-                if (col.GetComponentInParent<InventarioVeiculo2D>() == inventarioVeiculoAlvo)
-                {
-                    pertoDoVeiculo = true;
-                    break;
-                }
+                if (veiculoProximo.TentarAdicionarCaixa3D(alocada.item))
+                    guardadas++;
+                else
+                    sobraram.Add(alocada);
             }
 
-            if (pertoDoVeiculo)
-            {
-                int guardadas = 0;
-                List<CaixaAlocada> sobraram = new List<CaixaAlocada>();
-
-                foreach (var alocada in caixasAlocadas)
-                {
-                    if (inventarioVeiculoAlvo.TentarAdicionarCaixa3D(alocada.item))
-                        guardadas++;
-                    else
-                        sobraram.Add(alocada);
-                }
-
-                caixasAlocadas.Clear();
-                caixasAlocadas.AddRange(sobraram);
-                RecalcularPesoAtual();
-                Debug.Log($"Transferidas do carrinho para o inventário 2D: {guardadas}");
-                return guardadas > 0;
-            }
+            caixasAlocadas.Clear();
+            caixasAlocadas.AddRange(sobraram);
+            RecalcularPesoAtual();
+            Debug.Log($"Transferidas do carrinho para '{veiculoProximo.name}': {guardadas}");
+            return guardadas > 0;
         }
 
-        // 2. Se não estiver perto do caminhão, verifica se está no ponto de entrega final ou solta no chão
+        // 2. Se não estiver perto de nenhum veículo, verifica ponto de entrega final ou solta no chão
         bool pertoDaEntrega = pontoEntrega != null &&
                               Vector3.Distance(transform.position, pontoEntrega.position) <= distanciaEntrega;
 

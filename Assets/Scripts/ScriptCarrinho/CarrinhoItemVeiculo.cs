@@ -48,16 +48,76 @@ public class CarrinhoItemVeiculo : MonoBehaviour
         }
     }
 
+    private InventarioVeiculo2D veiculoAtualTrigger;
+
     private void OnTriggerEnter(Collider other)
     {
-        if (other.name.Contains("ZonaCarga") || other.GetComponent<ZonaDescargaVeiculo>() != null)
+        InventarioVeiculo2D inv = other.GetComponentInParent<InventarioVeiculo2D>();
+        if (inv != null && (other.name.Contains("ZonaCarga") || other.GetComponent<ZonaDescargaVeiculo>() != null))
+        {
             dentroDaZonaCaminhao = true;
+            veiculoAtualTrigger = inv;
+        }
     }
 
     private void OnTriggerExit(Collider other)
     {
         if (other.name.Contains("ZonaCarga") || other.GetComponent<ZonaDescargaVeiculo>() != null)
+        {
             dentroDaZonaCaminhao = false;
+            veiculoAtualTrigger = null;
+        }
+    }
+
+    public bool EstaPertoDeVeiculo(InventarioVeiculo2D veiculoAlvo = null)
+    {
+        if (veiculoAlvo != null) return true;
+        if (dentroDaZonaCaminhao && veiculoAtualTrigger != null) return true;
+        return EstaPertoDoCaminhao();
+    }
+
+    public bool TentarGuardarNoVeiculo(InventarioVeiculo2D veiculoDestino = null)
+    {
+        InventarioVeiculo2D alvo = veiculoDestino != null ? veiculoDestino : (veiculoAtualTrigger != null ? veiculoAtualTrigger : inventarioCaminhao);
+        if (alvo == null) return false;
+
+        BoxItem[] caixasNoCarrinho = GetComponentsInChildren<BoxItem>();
+        if (caixasNoCarrinho.Length > 0)
+        {
+            Debug.Log("Descarregue as caixas do carrinho antes de guardá-lo!");
+            return false;
+        }
+
+        if (alvo.TentarAdicionarObjetoEspecial(dadosCarrinho, this))
+        {
+            if (carrinhoController != null)
+                carrinhoController.ForcarSaidaDoControle();
+
+            guardadoNoVeiculo = true;
+            dentroDaZonaCaminhao = false;
+            veiculoAtualTrigger = null;
+            transform.SetParent(null);
+
+            foreach (var rb in todosRigidbodies)
+            {
+                if (!rb.isKinematic)
+                {
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+                }
+                rb.isKinematic = true;
+            }
+
+            foreach (var c in todosColisores)
+                c.enabled = false;
+
+            gameObject.SetActive(false);
+            Debug.Log($"Carrinho de mão guardado em '{alvo.name}'!");
+            return true;
+        }
+
+        Debug.Log($"Sem espaço em '{alvo.name}' para o carrinho de mão!");
+        return false;
     }
 
     public bool EstaPertoDoCaminhao()
@@ -71,13 +131,13 @@ public class CarrinhoItemVeiculo : MonoBehaviour
 
     private void Update()
     {
-        if (guardadoNoVeiculo || inventarioCaminhao == null) return;
+        if (guardadoNoVeiculo) return;
 
-        // Se o jogador estiver fora do controle do carrinho (soltou com Q), pode apertar G perto do caminhão
+        // Se o jogador estiver fora do controle do carrinho (soltou com Q), pode apertar G perto de qualquer veículo
         if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
         {
-            if (EstaPertoDoCaminhao())
-                TentarGuardarNoCaminhao();
+            if (EstaPertoDeVeiculo())
+                TentarGuardarNoVeiculo();
         }
     }
 
@@ -210,4 +270,6 @@ public class CarrinhoItemVeiculo : MonoBehaviour
 
         return new Vector3(centroBase.x, alturaChao, centroBase.z);
     }
+
+
 }

@@ -25,7 +25,7 @@ MonoBehaviour:
     altura: 2
     maxEmpilhamento: 1
   escalaCarro:
-    largura: 2
+    largura: 1
     altura: 1
     maxEmpilhamento: 1
   escalaCaminhao:
