@@ -35,6 +35,14 @@ public class InventarioUIController : MonoBehaviour
 
     public bool EstaAberto => painelPopUp != null && painelPopUp.activeSelf;
 
+    [System.Serializable]
+    public struct ConfigVisualVeiculoUI
+    {
+        public TipoVeiculo tipoVeiculo;
+        public float tamanhoCelulaPx;
+        public Vector2 posicaoGrid; // anchoredPosition do ContainerGrid e ContainerItens
+    }
+
     private void Awake()
     {
         Instancia = this;

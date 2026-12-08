@@ -14,15 +14,29 @@ public class ZonaDescargaVeiculo : MonoBehaviour
     public bool absorverCaixasSoltasNoTrigger = false;
 
     private Transform jogador;
+    // Evita que dois veículos abram/fechem o menu no mesmo clique de Tab
+    private static int ultimoFrameAlternado = -1;
 
     private void Start()
     {
         if (inventarioAlvo == null)
             inventarioAlvo = GetComponentInParent<InventarioVeiculo2D>();
 
+        LocalizarJogador();
+    }
+
+    private void LocalizarJogador()
+    {
         GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
         if (playerObj != null)
+        {
             jogador = playerObj.transform;
+            return;
+        }
+
+        PlayerMovement pm = FindFirstObjectByType<PlayerMovement>();
+        if (pm != null)
+            jogador = pm.transform;
     }
 
     private void Update()
@@ -31,36 +45,54 @@ public class ZonaDescargaVeiculo : MonoBehaviour
 
         if (Keyboard.current.tabKey.wasPressedThisFrame)
         {
-            if (InventarioUIController.Instancia == null)
-            {
-                Debug.LogWarning("InventarioUIController.Instancia não encontrado na cena!");
-                return;
-            }
+            // Se outro ZonaDescargaVeiculo já processou o Tab neste frame, ignora
+            if (ultimoFrameAlternado == Time.frameCount) return;
 
+            if (InventarioUIController.Instancia == null) return;
+
+            // 1. Se o inventário já está aberto, qualquer Tab fecha imediatamente (sem precisar se afastar)
             if (InventarioUIController.Instancia.EstaAberto)
             {
+                ultimoFrameAlternado = Time.frameCount;
                 InventarioUIController.Instancia.FecharInventario();
                 return;
             }
 
-            if (JogadorEstaPerto())
+            // 2. Se está fechado, só abre se este veículo for o mais próximo dentro do alcance
+            if (JogadorEstaPerto() && EhOVeiculoMaisProximo())
             {
+                ultimoFrameAlternado = Time.frameCount;
                 AbrirPopUpInventario();
             }
         }
     }
 
-    private bool JogadorEstaPerto()
+    private float ObterDistanciaJogador()
     {
-        if (jogador == null)
-        {
-            GameObject playerObj = GameObject.FindGameObjectWithTag("Player");
-            if (playerObj != null) jogador = playerObj.transform;
-        }
-        if (jogador == null) return false;
+        if (jogador == null) LocalizarJogador();
+        if (jogador == null) return float.MaxValue;
 
         Transform pontoRef = pontoSaidaCaixas3D != null ? pontoSaidaCaixas3D : transform;
-        return Vector3.Distance(jogador.position, pontoRef.position) <= distanciaInteracao;
+        return Vector3.Distance(jogador.position, pontoRef.position);
+    }
+
+    private bool JogadorEstaPerto()
+    {
+        return ObterDistanciaJogador() <= distanciaInteracao;
+    }
+
+    private bool EhOVeiculoMaisProximo()
+    {
+        float minhaDist = ObterDistanciaJogador();
+        ZonaDescargaVeiculo[] todasZonas = FindObjectsByType<ZonaDescargaVeiculo>(FindObjectsSortMode.None);
+
+        foreach (var zona in todasZonas)
+        {
+            if (zona == this || !zona.isActiveAndEnabled) continue;
+            if (zona.ObterDistanciaJogador() < minhaDist)
+                return false;
+        }
+        return true;
     }
 
     public void AbrirPopUpInventario()
